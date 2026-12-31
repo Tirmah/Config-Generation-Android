@@ -1,1 +1,19 @@
+name: Build V2RAY GLASS APK
 
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Build APK
+        run: echo "Workflow started successfully"
