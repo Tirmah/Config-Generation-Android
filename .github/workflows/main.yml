@@ -7,13 +7,75 @@ on:
       - main
       - master
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout project
+      - name: Checkout V2RAY GLASS
         uses: actions/checkout@v5
 
-      - name: Build APK
-        run: echo "Workflow started successfully"
+      - name: Check project files
+        run: |
+          echo "Checking Android project..."
+          test -f settings.gradle
+          test -f build.gradle
+          test -f app/build.gradle
+          test -f app/src/main/AndroidManifest.xml
+
+      - name: Checkout Xray Android module
+        uses: actions/checkout@v5
+        with:
+          repository: dev7dev/V2ray-Android
+          ref: main
+          path: upstream
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Prepare Xray library
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cp -R upstream/v2ray ./v2ray
+          mkdir -p v2ray/libs
+
+          ASSET_URL=$(curl -fsSL \
+            https://api.github.com/repos/dev7dev/AndroidLibXrayLite/releases/latest \
+            | jq -r '[.assets[] | select(.name | endswith(".aar"))][0].browser_download_url // empty')
+
+          if [ -z "$ASSET_URL" ]; then
+            echo "ERROR: Xray AAR not found"
+            exit 1
+          fi
+
+          curl -fL "$ASSET_URL" -o v2ray/libs/libv2ray.aar
+          test -s v2ray/libs/libv2ray.aar
+
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Verify APK
+        run: |
+          find app/build/outputs/apk -name "*.apk" -type f
+          test -n "$(find app/build/outputs/apk -name "*.apk" -type f)"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: V2RAY-GLASS-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
